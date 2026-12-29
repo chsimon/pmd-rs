@@ -7,7 +7,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+harfrust = "0.16.2"
 pmd-style = { path = "../pmd-style" }
+ratex-font = { version = "=0.1.16", default-features = false }
 ratex-katex-fonts = { version = "=0.1.16", default-features = false }
 ratex-layout = { version = "=0.1.16", default-features = false }
 ratex-parser = { version = "=0.1.16", default-features = false }

@@ -2,21 +2,37 @@
 //!
 //! A formula is composed once from its LaTeX source with RaTeX: the source is
 //! parsed, laid out, checked against the output budget and flattened to
-//! drawing items. Everything is measured in the document's units, thousandths
-//! of a point, when the formula is laid out; no per-formula image is produced.
+//! drawing items. Glyphs are read as outlines from the embedded KaTeX fonts,
+//! so a formula is only vector geometry: no per-formula image is produced and
+//! no font is embedded for it. Everything is measured in the document's
+//! units, thousandths of a point, when the formula is laid out.
 //!
 //! Drawing items use RaTeX's coordinates: `x` grows to the right, `y` grows
-//! downward, and the baseline of a formula is at `y == above`.
+//! downward, and the baseline of a formula is at `y == above`. The commands
+//! of a path are relative to the path's own `x` and `y`.
 
 #![forbid(unsafe_code)]
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, PathElement};
 use pmd_style::{Rgb, Units, div_round};
 use ratex_layout::{LayoutOptions, layout, to_display_list, validate_layout};
 use ratex_parser::parse;
 use ratex_types::{Color, DisplayItem, MathStyle, PathCommand};
 
+thread_local! {
+    /// The KaTeX fonts read so far, by their name within the family.
+    static FONTS: RefCell<HashMap<String, harfrust::Font>> = RefCell::new(HashMap::new());
+    /// The glyph outlines read so far, in font units, by font and code.
+    static OUTLINES: RefCell<HashMap<(String, u32), Rc<Vec<PathElement>>>> =
+        RefCell::new(HashMap::new());
+}
+
 /// A composed formula: its size and its drawing items, in units.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Formula {
     /// The width of the formula.
     pub width: Units,
@@ -30,16 +46,17 @@ pub struct Formula {
 }
 
 /// One drawing item of a formula, in units.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Draw {
-    /// A glyph of a KaTeX font, drawn `scale` times as large as the font size.
-    Glyph {
+    /// A path, e.g. a glyph outline or a large delimiter. Its commands are
+    /// relative to `x` and `y`. Filled when `fill` is set, stroked `stroke`
+    /// wide otherwise.
+    Path {
         x: Units,
         y: Units,
-        scale: f64,
-        /// The font within the KaTeX family, e.g. `Main-Regular`.
-        font: String,
-        char_code: u32,
+        commands: Vec<Path>,
+        fill: bool,
+        stroke: Units,
         color: Rgb,
     },
     /// A horizontal line, e.g. a fraction bar.
@@ -51,7 +68,7 @@ pub enum Draw {
         dashed: bool,
         color: Rgb,
     },
-    /// A filled rectangle, e.g. the background of a \colorbox.
+    /// A filled rectangle, e.g. the background of a \\colorbox.
     Rect {
         x: Units,
         y: Units,
@@ -59,41 +76,16 @@ pub enum Draw {
         height: Units,
         color: Rgb,
     },
-    /// An SVG-style path, e.g. a large delimiter.
-    Path {
-        x: Units,
-        y: Units,
-        commands: Vec<Path>,
-        fill: bool,
-        color: Rgb,
-    },
 }
 
-/// One command of a [`Draw::Path`], in units.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// One command of a [`Draw::Path`], in units, relative to the path's `x`
+/// and `y`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Path {
-    MoveTo {
-        x: Units,
-        y: Units,
-    },
-    LineTo {
-        x: Units,
-        y: Units,
-    },
-    CubicTo {
-        x1: Units,
-        y1: Units,
-        x2: Units,
-        y2: Units,
-        x: Units,
-        y: Units,
-    },
-    QuadTo {
-        x1: Units,
-        y1: Units,
-        x: Units,
-        y: Units,
-    },
+    MoveTo { x: Units, y: Units },
+    LineTo { x: Units, y: Units },
+    CubicTo { x1: Units, y1: Units, x2: Units, y2: Units, x: Units, y: Units },
+    QuadTo { x1: Units, y1: Units, x: Units, y: Units },
     Close,
 }
 
@@ -110,6 +102,8 @@ pub enum MathError {
     BadColor,
     /// A glyph's font is not one of the embedded KaTeX fonts.
     MissingFont(String),
+    /// A glyph is not in its font's character map.
+    MissingGlyph { font: String, char_code: u32 },
 }
 
 impl std::fmt::Display for MathError {
@@ -120,6 +114,9 @@ impl std::fmt::Display for MathError {
             MathError::NonFinite => write!(f, "math has a non-finite coordinate"),
             MathError::BadColor => write!(f, "math color is not opaque RGB"),
             MathError::MissingFont(font) => write!(f, "no embedded font for {font}"),
+            MathError::MissingGlyph { font, char_code } => {
+                write!(f, "no glyph U+{char_code:04X} in the font {font}")
+            }
         }
     }
 }
@@ -160,14 +157,17 @@ pub fn compose(tex: &str, display: bool, size: Units, color: Rgb) -> Result<Form
 /// Converts `value` em (a fraction of the font size `size`) to units.
 /// Refuses values that are not finite or too large to represent.
 fn em(value: f64, size: Units) -> Result<Units, MathError> {
-    if !value.is_finite() {
+    scaled(value, f64::from(size))
+}
+
+/// Multiplies `value` by `factor`, refusing results that are not finite or
+/// too large to represent.
+fn scaled(value: f64, factor: f64) -> Result<Units, MathError> {
+    let product = (value * factor).round();
+    if !product.is_finite() || product.abs() >= 9e18 {
         return Err(MathError::NonFinite);
     }
-    let scaled = (value * 1e9).round();
-    if !scaled.is_finite() || scaled.abs() >= 1e18 {
-        return Err(MathError::NonFinite);
-    }
-    Ok(div_round(scaled as i128 * i128::from(size), 1_000_000_000))
+    Ok(product as i64)
 }
 
 /// Converts a PMD color to a RaTeX color.
@@ -193,13 +193,63 @@ fn rgb(color: Color) -> Result<Rgb, MathError> {
             Err(MathError::BadColor)
         }
     };
-    Ok([channel(color.r)?, channel(color.g)?, channel(color.b)?])
+    Ok([
+        channel(color.r)?,
+        channel(color.g)?,
+        channel(color.b)?,
+    ])
 }
 
 /// The name of the TTF file a KaTeX font is embedded as, e.g.
 /// `KaTeX_Main-Regular.ttf` for `Main-Regular`.
 fn font_file(font: &str) -> String {
     format!("KaTeX_{font}.ttf")
+}
+
+/// Reads the KaTeX font `font` and the outline of its glyph `char_code`, as
+/// path elements in font units. Both are kept for later calls.
+fn outline(font: &str, char_code: u32) -> Result<(harfrust::Font, Rc<Vec<PathElement>>), MathError> {
+    if let Some(cached) = OUTLINES
+        .with(|cache| cache.borrow().get(&(font.to_string(), char_code)).cloned())
+    {
+        if let Some(face) = FONTS.with(|cache| cache.borrow().get(font).cloned()) {
+            return Ok((face, cached));
+        }
+    }
+    let bytes = ratex_katex_fonts::ttf_bytes(&font_file(font))
+        .ok_or_else(|| MathError::MissingFont(font.to_string()))?;
+    let font_id = ratex_font::FontId::parse(font)
+        .ok_or_else(|| MathError::MissingFont(font.to_string()))?;
+    let face = FONTS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(found) = cache.get(font) {
+            return Some(found.clone());
+        }
+        let parsed = harfrust::Font::new(bytes, 0);
+        if let Some(parsed) = &parsed {
+            cache.insert(font.to_string(), parsed.clone());
+        }
+        parsed
+    });
+    let face = face.ok_or_else(|| MathError::MissingFont(font.to_string()))?;
+    let ch = ratex_font::katex_ttf_glyph_char(font_id, char_code);
+    let Some(glyph) = face.charmap().map_unicode(ch) else {
+        return Err(MathError::MissingGlyph {
+            font: font.to_string(),
+            char_code,
+        });
+    };
+    let mut elements = Vec::new();
+    if let Some(outline) = face.outline_glyphs().get(glyph) {
+        outline.draw(&DrawOptions::new(), DrawMemory::Scratch, &mut elements);
+    }
+    let elements = Rc::new(elements);
+    OUTLINES.with(|cache| {
+        cache
+            .borrow_mut()
+            .insert((font.to_string(), char_code), elements.clone());
+    });
+    Ok((face, elements))
 }
 
 /// Converts one of RaTeX's display items into a [`Draw`].
@@ -216,15 +266,19 @@ fn draw(item: &DisplayItem, size: Units) -> Result<Draw, MathError> {
             if !scale.is_finite() {
                 return Err(MathError::NonFinite);
             }
-            if ratex_katex_fonts::ttf_bytes(&font_file(font)).is_none() {
-                return Err(MathError::MissingFont(font.clone()));
+            let (face, elements) = outline(font, *char_code)?;
+            let upem = f64::from(face.units_per_em().max(1));
+            let factor = scale * f64::from(size) / upem;
+            let mut commands = Vec::with_capacity(elements.len());
+            for element in elements.iter() {
+                commands.push(path_element(element, factor)?);
             }
-            Ok(Draw::Glyph {
+            Ok(Draw::Path {
                 x: em(*x, size)?,
                 y: em(*y, size)?,
-                scale: *scale,
-                font: font.clone(),
-                char_code: *char_code,
+                commands,
+                fill: true,
+                stroke: 0,
                 color: rgb(*color)?,
             })
         }
@@ -267,17 +321,18 @@ fn draw(item: &DisplayItem, size: Units) -> Result<Draw, MathError> {
             y: em(*y, size)?,
             commands: path_commands(commands, size)?,
             fill: *fill,
+            stroke: em(0.04, size)?,
             color: rgb(*color)?,
         }),
     }
 }
 
-/// Converts RaTeX's path commands into [`Path`]s.
+/// Converts RaTeX's path commands, in em, into [`Path`]s in units.
 fn path_commands(commands: &[PathCommand], size: Units) -> Result<Vec<Path>, MathError> {
     commands.iter().map(|c| path_command(c, size)).collect()
 }
 
-/// Converts one of RaTeX's path commands into a [`Path`].
+/// Converts one of RaTeX's path commands, in em, into a [`Path`].
 fn path_command(command: &PathCommand, size: Units) -> Result<Path, MathError> {
     match command {
         PathCommand::MoveTo { x, y } => Ok(Path::MoveTo {
@@ -313,6 +368,45 @@ fn path_command(command: &PathCommand, size: Units) -> Result<Path, MathError> {
     }
 }
 
+/// Converts one glyph outline element, in font units, into a [`Path`].
+/// `factor` is units per font unit. The outline's `y` points up, the path's
+/// down.
+fn path_element(element: &PathElement, factor: f64) -> Result<Path, MathError> {
+    let point = |value: f32| scaled(f64::from(value), factor);
+    match element {
+        PathElement::MoveTo { x, y } => Ok(Path::MoveTo {
+            x: point(*x)?,
+            y: -point(*y)?,
+        }),
+        PathElement::LineTo { x, y } => Ok(Path::LineTo {
+            x: point(*x)?,
+            y: -point(*y)?,
+        }),
+        PathElement::QuadTo { cx0, cy0, x, y } => Ok(Path::QuadTo {
+            x1: point(*cx0)?,
+            y1: -point(*cy0)?,
+            x: point(*x)?,
+            y: -point(*y)?,
+        }),
+        PathElement::CurveTo {
+            cx0,
+            cy0,
+            cx1,
+            cy1,
+            x,
+            y,
+        } => Ok(Path::CubicTo {
+            x1: point(*cx0)?,
+            y1: -point(*cy0)?,
+            x2: point(*cx1)?,
+            y2: -point(*cy1)?,
+            x: point(*x)?,
+            y: -point(*y)?,
+        }),
+        PathElement::Close => Ok(Path::Close),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,7 +415,7 @@ mod tests {
     const SIZE: Units = 12 * pmd_style::PT;
 
     #[test]
-    fn inline_formula_has_glyphs_and_a_size() {
+    fn inline_formula_has_paths_and_a_size() {
         let formula = compose("x+1", false, SIZE, BLACK).unwrap();
         assert!(formula.width > 0);
         assert!(formula.above > 0);
@@ -330,56 +424,56 @@ mod tests {
             formula
                 .items
                 .iter()
-                .any(|i| matches!(i, Draw::Glyph { .. }))
+                .any(|i| matches!(i, Draw::Path { fill: true, .. }))
         );
     }
 
     #[test]
     fn a_fraction_has_a_bar() {
-        let formula = compose("\\frac{1}{2}", true, SIZE, BLACK).unwrap();
-        assert!(formula.items.iter().any(|i| matches!(i, Draw::Line { .. })));
-    }
-
-    #[test]
-    fn a_surd_has_a_glyph_and_a_vinculum() {
-        let formula = compose("\\sqrt{x}", false, SIZE, BLACK).unwrap();
+        let formula = compose(" \\\\frac{1}{2}", true, SIZE, BLACK).unwrap();
         assert!(
             formula
                 .items
                 .iter()
-                .any(|i| matches!(i, Draw::Glyph { .. }))
+                .any(|i| matches!(i, Draw::Line { .. }))
         );
-        assert!(formula.items.iter().any(|i| matches!(i, Draw::Line { .. })));
+    }
+
+    #[test]
+    fn a_surd_has_a_path_and_a_vinculum() {
+        let formula = compose(" \\\\sqrt{x}", false, SIZE, BLACK).unwrap();
+        assert!(
+            formula
+                .items
+                .iter()
+                .any(|i| matches!(i, Draw::Path { .. }))
+        );
+        assert!(
+            formula
+                .items
+                .iter()
+                .any(|i| matches!(i, Draw::Line { .. }))
+        );
     }
 
     #[test]
     fn broken_source_is_a_parse_error() {
-        let result = compose("\\frac{1", false, SIZE, BLACK);
+        let result = compose(" \\\\frac{1", false, SIZE, BLACK);
         assert!(matches!(result, Err(MathError::Parse(_))));
     }
 
     #[test]
-    fn every_glyph_font_is_embedded() {
-        let formula = compose("A+\\alpha", true, SIZE, BLACK).unwrap();
-        for item in &formula.items {
-            if let Draw::Glyph { font, .. } = item {
-                assert!(ratex_katex_fonts::ttf_bytes(&font_file(font)).is_some());
-            }
-        }
-    }
-
-    #[test]
-    fn a_missing_font_is_refused() {
+    fn a_font_the_embed_lacks_is_refused() {
         let item = DisplayItem::GlyphPath {
             x: 0.0,
             y: 0.0,
             scale: 1.0,
             font: String::from("CJK-Regular"),
-            char_code: '中' as u32,
+            char_code: 0x4E2D,
             color: Color::BLACK,
         };
-        let expected = Err(MathError::MissingFont(String::from("CJK-Regular")));
-        assert_eq!(draw(&item, SIZE), expected);
+        let result = draw(&item, SIZE);
+        assert!(matches!(result, Err(MathError::MissingFont(_))));
     }
 
     #[test]
@@ -439,5 +533,18 @@ mod tests {
             }
         );
         assert_eq!(path[2], Path::Close);
+    }
+
+    #[test]
+    fn a_glyph_outline_becomes_a_path() {
+        let formula = compose("x", false, SIZE, BLACK).unwrap();
+        let Some(Draw::Path {
+            commands, fill, ..
+        }) = formula.items.iter().find(|i| matches!(i, Draw::Path { .. }))
+        else {
+            panic!("no path in the formula")
+        };
+        assert!(fill);
+        assert!(matches!(commands.first(), Some(Path::MoveTo { .. })));
     }
 }
