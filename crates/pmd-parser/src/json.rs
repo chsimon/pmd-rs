@@ -345,7 +345,10 @@ mod tests {
         let src = "%PMD-0.1\n%PMD:meta\n%PMD:body\na $x^2$\n\n$$\ny^2\n$$\n%PMD:end\n";
         let json = to_json(&parse(src).unwrap());
         assert!(json.contains(r#"{"type":"math","tex":"x^2"}"#), "{json}");
-        assert!(json.contains(r#"{"line":6,"type":"math","tex":"y^2"}"#), "{json}");
+        assert!(
+            json.contains(r#"{"line":6,"type":"math","tex":"y^2"}"#),
+            "{json}"
+        );
     }
 
     #[test]

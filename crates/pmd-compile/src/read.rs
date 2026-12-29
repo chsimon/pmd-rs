@@ -940,7 +940,10 @@ fn without_comments(html: &str) -> String {
 fn block_math_tex(tex: &str) -> String {
     let tex = tex.strip_prefix('\n').unwrap_or(tex);
     let tex = tex.strip_suffix('\n').unwrap_or(tex);
-    tex.split('\n').map(math_line).collect::<Vec<_>>().join("\n")
+    tex.split('\n')
+        .map(math_line)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// A line of TeX with the backslash that protects a section marker removed.

@@ -326,7 +326,9 @@ pub enum BlockKind {
     },
     Paragraph(Vec<Inline>),
     /// A display equation: `$$...$$`. Its TeX source is kept as written.
-    Math { tex: String },
+    Math {
+        tex: String,
+    },
     Code {
         info: String,
         text: String,
@@ -446,7 +448,10 @@ pub enum Inline {
     Code(String),
     /// TeX between `$...$`, or between `$$...$$` when `display` is true.
     /// A display equation that starts a block is [`BlockKind::Math`] instead.
-    Math { tex: String, display: bool },
+    Math {
+        tex: String,
+        display: bool,
+    },
     Link {
         target: String,
         /// The title of the link, which is empty if it has none.

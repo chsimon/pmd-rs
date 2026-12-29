@@ -785,7 +785,10 @@ fn joined(lines: &[Line<'_>]) -> String {
 fn block_math_tex(tex: &str) -> String {
     let tex = tex.strip_prefix('\n').unwrap_or(tex);
     let tex = tex.strip_suffix('\n').unwrap_or(tex);
-    tex.split('\n').map(code_line).collect::<Vec<_>>().join("\n")
+    tex.split('\n')
+        .map(code_line)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// A line as it is written, after the marks of what holds it. Of a tab of
@@ -1260,7 +1263,9 @@ mod tests {
     fn display_math_is_a_block_only_when_it_is_the_whole_paragraph() {
         assert_eq!(
             kinds("$$x^2$$"),
-            [BlockKind::Math { tex: "x^2".to_string() }]
+            [BlockKind::Math {
+                tex: "x^2".to_string()
+            }]
         );
         assert_eq!(
             kinds("$$\nx^2 + y^2\n$$"),
@@ -1288,7 +1293,11 @@ mod tests {
         // Like pulldown-cmark, math delimiters are tracked within one block:
         // a blank line ends the paragraph instead of being consumed as TeX.
         let blocks = kinds("$$\nx\n\n---\n$$");
-        assert!(!blocks.iter().any(|kind| matches!(kind, BlockKind::Math { .. })));
+        assert!(
+            !blocks
+                .iter()
+                .any(|kind| matches!(kind, BlockKind::Math { .. }))
+        );
         assert!(blocks.iter().any(|kind| matches!(kind, BlockKind::Rule)));
         assert_eq!(kinds("$$x"), [para("$$x")]);
     }

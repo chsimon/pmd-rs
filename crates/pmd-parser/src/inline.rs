@@ -409,10 +409,7 @@ fn math_span(src: &str, start: usize) -> Option<(String, bool, usize)> {
                     }
                     return Some((src[from..at].to_string(), true, at + 2));
                 }
-                if count != 1
-                    || at == from
-                    || b[at - 1].is_ascii_whitespace()
-                {
+                if count != 1 || at == from || b[at - 1].is_ascii_whitespace() {
                     return None;
                 }
                 return Some((src[from..at].to_string(), false, at + 1));
@@ -894,10 +891,7 @@ mod tests {
             assert_eq!(parse_inlines(literal), vec![t(literal)], "{literal}");
         }
         assert_eq!(parse_inlines("$$x$"), vec![t("$"), math("x", false)]);
-        assert_eq!(
-            parse_inlines("$}$2+2$"),
-            vec![t("$}$"), math("2+2", false)]
-        );
+        assert_eq!(parse_inlines("$}$2+2$"), vec![t("$}$"), math("2+2", false)]);
     }
 
     #[test]
