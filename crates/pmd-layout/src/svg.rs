@@ -156,7 +156,7 @@ impl Layout {
                             let _ = write!(attrs, " stroke-dasharray=\"{dash} {dash}\"");
                         }
                     }
-                    let _ = writeln!(out, "<path{attrs}/>");
+                    let _ = writeln!(out, "<path {attrs}/>");
                 }
                 Item::Text(run) => {
                     let scale =
