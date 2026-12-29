@@ -1027,6 +1027,7 @@ fn block_text(blocks: &[Block], out: &mut String) {
             BlockKind::Heading { content, .. } | BlockKind::Paragraph(content) => {
                 line(&text_of(content));
             }
+            BlockKind::Math { tex } => line(tex),
             BlockKind::Code { text, .. } | BlockKind::Html(text) => line(text.trim_end()),
             BlockKind::Quote(children) | BlockKind::Directive { children, .. } => {
                 block_text(children, out);

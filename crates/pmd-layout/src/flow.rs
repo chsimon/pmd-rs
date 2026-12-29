@@ -640,7 +640,7 @@ impl<'a> Flow<'a> {
                     heading = format!("h{level}");
                     (&heading, attrs)
                 }
-                BlockKind::Paragraph(_) => ("p", NO_ATTRS),
+                BlockKind::Paragraph(_) | BlockKind::Math { .. } => ("p", NO_ATTRS),
                 // HTML is shown as the text it is, as code is.
                 BlockKind::Code { .. } | BlockKind::Html(_) => ("pre", NO_ATTRS),
                 BlockKind::Quote(_) => ("blockquote", NO_ATTRS),
@@ -690,6 +690,9 @@ impl<'a> Flow<'a> {
                     BlockKind::Heading { content, .. } | BlockKind::Paragraph(content) => {
                         flow.text(line, &style, inner, Some(content), "")
                     }
+                    // TODO: compose math natively. This source-text fallback
+                    // only keeps the workspace usable while the parser lands.
+                    BlockKind::Math { tex } => flow.text(line, &style, inner, None, tex),
                     BlockKind::Code { text, .. } | BlockKind::Html(text) => {
                         flow.text(line, &style, inner, None, text)
                     }
@@ -856,6 +859,12 @@ impl<'a> Flow<'a> {
                     text.chars().for_each(|ch| builder.push(span, ch));
                     continue;
                 }
+                // TODO: compose math natively. This source-text fallback
+                // only keeps the workspace usable while the parser lands.
+                Inline::Math { tex, .. } => {
+                    tex.chars().for_each(|ch| builder.push(span, ch));
+                    continue;
+                }
                 Inline::SoftBreak => {
                     builder.push(span, ' ');
                     continue;
@@ -890,6 +899,7 @@ impl<'a> Flow<'a> {
                     continue;
                 }
                 Inline::Code(_) => ("code", NO_ATTRS, &[]),
+                Inline::Math { .. } => unreachable!("math is added as text above"),
                 Inline::Emph(content) => ("em", NO_ATTRS, content),
                 Inline::Strong(content) => ("strong", NO_ATTRS, content),
                 Inline::Strike(content) => ("del", NO_ATTRS, content),
