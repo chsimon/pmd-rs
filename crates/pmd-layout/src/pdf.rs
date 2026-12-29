@@ -478,18 +478,22 @@ impl Content {
         );
     }
 
-    /// Paints a path. Its commands are relative to `x` and `y`, which are
-    /// measured down from the top of the page.
-    fn path(
-        &mut self,
-        x: Units,
-        y: Units,
-        commands: &[pmd_math::Path],
-        fill: bool,
-        stroke: Units,
-        dashed: bool,
-        color: Rgb,
-    ) {
+    /// Paints a path item. Its commands are relative to the item's `x` and
+    /// `y`, which are measured down from the top of the page.
+    fn path(&mut self, item: &Item) {
+        let Item::Path {
+            x,
+            y,
+            commands,
+            fill,
+            stroke,
+            dashed,
+            color,
+        } = item
+        else {
+            return;
+        };
+        let (x, y, fill, stroke, dashed, color) = (*x, *y, *fill, *stroke, *dashed, *color);
         self.text(false);
         self.fill(color);
         let height = self.height;
@@ -1913,17 +1917,9 @@ impl Layout {
                         tagger.enter(&mut content, None);
                         content.rect(*x, *y, *width, *height, *color)
                     }
-                    Item::Path {
-                        x,
-                        y,
-                        commands,
-                        fill,
-                        stroke,
-                        dashed,
-                        color,
-                    } => {
+                    item @ Item::Path { .. } => {
                         tagger.enter(&mut content, None);
-                        content.path(*x, *y, commands, *fill, *stroke, *dashed, *color);
+                        content.path(item);
                     }
                     Item::Text(run) => {
                         tagger.notes_at(run, &marked, &mut content);
