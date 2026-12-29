@@ -24,7 +24,7 @@ use ratex_parser::parse;
 use ratex_types::{Color, DisplayItem, MathStyle, PathCommand};
 
 /// The glyph outlines read so far, in font units, by font and code.
-type Outlines = RefCell<HashMap<(String, u32), Rc<Vec<PathElement)>>>;
+type Outlines = RefCell<HashMap<(String, u32), Rc<Vec<PathElement>>>>;
 
 thread_local! {
     /// The KaTeX fonts read so far, by their name within the family.
