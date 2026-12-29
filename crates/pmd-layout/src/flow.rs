@@ -269,6 +269,65 @@ struct Note<'a> {
 }
 
 /// Whether no block inside `block` starts on the same line as it does. A
+/// The drawing items of a composed formula, placed from the formula's left
+/// end on its baseline: `y` grows down from the baseline.
+fn math_items(formula: &pmd_math::Formula) -> Vec<Item> {
+    formula
+        .items
+        .iter()
+        .map(|draw| match draw {
+            pmd_math::Draw::Path {
+                x,
+                y,
+                commands,
+                fill,
+                stroke,
+                color,
+            } => Item::Path {
+                x: *x,
+                y: *y - formula.above,
+                commands: commands.clone(),
+                fill: *fill,
+                stroke: *stroke,
+                dashed: false,
+                color: *color,
+            },
+            pmd_math::Draw::Line {
+                x,
+                y,
+                width,
+                thickness,
+                dashed,
+                color,
+            } => Item::Path {
+                x: *x,
+                y: *y - formula.above,
+                commands: Vec::from([
+                    pmd_math::Path::MoveTo { x: 0, y: 0 },
+                    pmd_math::Path::LineTo { x: *width, y: 0 },
+                ]),
+                fill: false,
+                stroke: *thickness,
+                dashed: *dashed,
+                color: *color,
+            },
+            pmd_math::Draw::Rect {
+                x,
+                y,
+                width,
+                height,
+                color,
+            } => Item::Rect {
+                x: *x,
+                y: *y - formula.above,
+                width: *width,
+                height: *height,
+                color: *color,
+            },
+        })
+        .collect()
+}
+
 /// comment that names a line is about the innermost block that starts there.
 fn innermost(block: &Block) -> bool {
     let first = match &block.kind {
@@ -690,9 +749,7 @@ impl<'a> Flow<'a> {
                     BlockKind::Heading { content, .. } | BlockKind::Paragraph(content) => {
                         flow.text(line, &style, inner, Some(content), "")
                     }
-                    // TODO: compose math natively. This source-text fallback
-                    // only keeps the workspace usable while the parser lands.
-                    BlockKind::Math { tex } => flow.text(line, &style, inner, None, tex),
+                    BlockKind::Math { tex } => flow.math(line, &style, inner, tex),
                     BlockKind::Code { text, .. } | BlockKind::Html(text) => {
                         flow.text(line, &style, inner, None, text)
                     }
@@ -839,6 +896,32 @@ impl<'a> Flow<'a> {
         Ok(())
     }
 
+    /// A display equation: the formula composed at the block's style, in a
+    /// row of its own, centered in the block's area.
+    fn math(&mut self, line: usize, style: &Style, area: Area, tex: &str) -> Result<(), Error> {
+        self.line = line;
+        let formula = pmd_math::compose(tex, true, style.font_size, style.color)
+            .map_err(|error| Error::new(line, "bad-math", error.to_string()))?;
+        if formula.width > area.width {
+            self.warnings.push(Error::new(
+                line,
+                "overfull-line",
+                "a formula is wider than its block",
+            ));
+        }
+        let shift = (area.width - formula.width).max(0).div_euclid(2);
+        let mut items = math_items(&formula);
+        // The items of a row are placed from the row's top left corner, so
+        // the baseline shift moves the formula's baseline down to the row's.
+        for item in &mut items {
+            item.offset(area.x + shift, formula.above);
+        }
+        items.insert(0, Item::Part(Part::Text(self.body_line(line))));
+        let row = self.emit(formula.above + formula.below, items, None);
+        self.rows[row].baseline = Some(formula.above);
+        Ok(())
+    }
+
     /// A line of the file as the body counts its lines, from 1.
     fn body_line(&self, line: usize) -> usize {
         line.saturating_sub(self.doc.body_line(0))
@@ -859,10 +942,19 @@ impl<'a> Flow<'a> {
                     text.chars().for_each(|ch| builder.push(span, ch));
                     continue;
                 }
-                // TODO: compose math natively. This source-text fallback
-                // only keeps the workspace usable while the parser lands.
-                Inline::Math { tex, .. } => {
-                    tex.chars().for_each(|ch| builder.push(span, ch));
+                Inline::Math { tex, display } => {
+                    let style = builder.style_of(span).clone();
+                    let formula = pmd_math::compose(tex, *display, style.font_size, style.color)
+                        .map_err(|error| ("bad-math", error.to_string()))?;
+                    builder.object(
+                        span,
+                        Placed {
+                            width: formula.width,
+                            above: formula.above,
+                            below: formula.below,
+                            paint: Paint::Items(math_items(&formula).into()),
+                        },
+                    );
                     continue;
                 }
                 Inline::SoftBreak => {
@@ -2032,6 +2124,33 @@ mod tests {
             .into_iter()
             .map(|sheet| (sheet.rows.start, sheet.rows.end, sheet.overfull))
             .collect()
+    }
+
+    #[test]
+    fn a_formula_becomes_items_relative_to_its_baseline() {
+        let size = 12 * pmd_style::PT;
+        let formula = pmd_math::compose("x+1", false, size, [0, 0, 0]).unwrap();
+        let items = math_items(&formula);
+        assert!(!items.is_empty());
+        assert!(items.iter().all(|item| match item {
+            Item::Path { y, .. } | Item::Rect { y, .. } => *y >= -formula.above,
+            _ => true,
+        }));
+    }
+
+    #[test]
+    fn a_fraction_bar_becomes_a_stroked_path() {
+        let size = 12 * pmd_style::PT;
+        let formula = pmd_math::compose(" \\frac{1}{2}", true, size, [0, 0, 0]).unwrap();
+        let items = math_items(&formula);
+        assert!(items.iter().any(|item| matches!(
+            item,
+            Item::Path {
+                fill: false,
+                stroke,
+                ..
+            } if *stroke > 0
+        )));
     }
 
     #[test]
