@@ -23,12 +23,14 @@ use ratex_layout::{LayoutOptions, layout, to_display_list, validate_layout};
 use ratex_parser::parse;
 use ratex_types::{Color, DisplayItem, MathStyle, PathCommand};
 
+/// The glyph outlines read so far, in font units, by font and code.
+type Outlines = RefCell<HashMap<(String, u32), Rc<Vec<PathElement)>>>;
+
 thread_local! {
     /// The KaTeX fonts read so far, by their name within the family.
     static FONTS: RefCell<HashMap<String, harfrust::Font>> = RefCell::new(HashMap::new());
-    /// The glyph outlines read so far, in font units, by font and code.
-    static OUTLINES: RefCell<HashMap<(String, u32), Rc<Vec<PathElement>>>> =
-        RefCell::new(HashMap::new());
+    /// The glyph outlines kept for later calls.
+    static OUTLINES: Outlines = RefCell::new(HashMap::new());
 }
 
 /// A composed formula: its size and its drawing items, in units.
@@ -228,10 +230,9 @@ fn outline(
 ) -> Result<(harfrust::Font, Rc<Vec<PathElement>>), MathError> {
     if let Some(cached) =
         OUTLINES.with(|cache| cache.borrow().get(&(font.to_string(), char_code)).cloned())
+        && let Some(face) = FONTS.with(|cache| cache.borrow().get(font).cloned())
     {
-        if let Some(face) = FONTS.with(|cache| cache.borrow().get(font).cloned()) {
-            return Ok((face, cached));
-        }
+        return Ok((face, cached));
     }
     let bytes = ratex_katex_fonts::ttf_bytes(&font_file(font))
         .ok_or_else(|| MathError::MissingFont(font.to_string()))?;
