@@ -897,7 +897,10 @@ mod tests {
     #[test]
     fn tex_inline_spans_close_on_the_first_dollar_of_a_run() {
         assert_eq!(parse_inlines("$+ ::$$"), vec![math("+ ::", false), t("$")]);
-        assert_eq!(parse_inlines("$a$$b$"), vec![math("a", false), math("b", false)]);
+        assert_eq!(
+            parse_inlines("$a$$b$"),
+            vec![math("a", false), math("b", false)]
+        );
         assert_eq!(
             parse_inlines("alpha$$beta$gamma$$delta"),
             vec![t("alpha$"), math("beta", false), t("gamma$$delta")]
