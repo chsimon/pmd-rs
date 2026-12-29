@@ -241,7 +241,9 @@ fn outline(font: &str, char_code: u32) -> Result<(harfrust::Font, Rc<Vec<PathEle
     };
     let mut elements = Vec::new();
     if let Some(outline) = face.outline_glyphs().get(glyph) {
-        outline.draw(&DrawOptions::new(), DrawMemory::Scratch, &mut elements);
+        outline
+            .draw(&DrawOptions::new(), DrawMemory::Scratch, &mut elements)
+            .map_err(|_| MathError::Layout(String::from("a glyph outline failed")))?;
     }
     let elements = Rc::new(elements);
     OUTLINES.with(|cache| {
