@@ -900,6 +900,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn tex_spans_keep_escapes_braces_and_code() {
+        assert_eq!(parse_inlines(r"$x\$y$"), vec![math(r"x\$y", false)]);
+        assert_eq!(parse_inlines(r"$x\{y$"), vec![math(r"x\{y", false)]);
+        assert_eq!(parse_inlines("$x{y$}z$"), vec![math("x{y$}z", false)]);
+        assert_eq!(parse_inlines("`$x$`"), vec![Code("$x$".to_string())]);
+        assert_eq!(parse_inlines("$x`y`z$"), vec![math("x`y`z", false)]);
+        assert_eq!(parse_inlines("$$ x $$"), vec![math(" x ", true)]);
+        assert_eq!(parse_inlines("*$x$*"), vec![Emph(vec![math("x", false)])]);
+    }
+
     fn link(target: &str, content: Vec<Inline>) -> Inline {
         Link {
             target: target.to_string(),
