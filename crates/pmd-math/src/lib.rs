@@ -68,7 +68,7 @@ pub enum Draw {
         dashed: bool,
         color: Rgb,
     },
-    /// A filled rectangle, e.g. the background of a \\colorbox.
+    /// A filled rectangle, e.g. the background of a \colorbox.
     Rect {
         x: Units,
         y: Units,
@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn a_fraction_has_a_bar() {
-        let formula = compose(" \\\\frac{1}{2}", true, SIZE, BLACK).unwrap();
+        let formula = compose(" \\frac{1}{2}", true, SIZE, BLACK).unwrap();
         assert!(
             formula
                 .items
@@ -443,7 +443,7 @@ mod tests {
 
     #[test]
     fn a_surd_has_a_path_and_a_vinculum() {
-        let formula = compose(" \\\\sqrt{x}", false, SIZE, BLACK).unwrap();
+        let formula = compose(" \\sqrt{x}", false, SIZE, BLACK).unwrap();
         assert!(
             formula
                 .items
@@ -460,7 +460,7 @@ mod tests {
 
     #[test]
     fn broken_source_is_a_parse_error() {
-        let result = compose(" \\\\frac{1", false, SIZE, BLACK);
+        let result = compose(" \\frac{1", false, SIZE, BLACK);
         assert!(matches!(result, Err(MathError::Parse(_))));
     }
 
