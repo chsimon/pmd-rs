@@ -155,6 +155,7 @@ version = "0.1.0"
 dependencies = [
  "harfrust",
  "pmd-font",
+ "pmd-math",
  "pmd-parser",
  "pmd-style",
  "unicode-linebreak",

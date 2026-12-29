@@ -50,7 +50,12 @@ fn path_d(x: Units, y: Units, commands: &[pmd_math::Path]) -> String {
                 let (px, py) = point(*dx, *dy);
                 let _ = write!(d, "L{px} {py} ");
             }
-            pmd_math::Path::QuadTo { x1, y1, x: ex, y: ey } => {
+            pmd_math::Path::QuadTo {
+                x1,
+                y1,
+                x: ex,
+                y: ey,
+            } => {
                 let (c1x, c1y) = point(*x1, *y1);
                 let (px, py) = point(*ex, *ey);
                 let _ = write!(d, "Q{c1x} {c1y} {px} {py} ");

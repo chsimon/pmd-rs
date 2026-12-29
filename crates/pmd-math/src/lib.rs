@@ -82,10 +82,28 @@ pub enum Draw {
 /// and `y`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Path {
-    MoveTo { x: Units, y: Units },
-    LineTo { x: Units, y: Units },
-    CubicTo { x1: Units, y1: Units, x2: Units, y2: Units, x: Units, y: Units },
-    QuadTo { x1: Units, y1: Units, x: Units, y: Units },
+    MoveTo {
+        x: Units,
+        y: Units,
+    },
+    LineTo {
+        x: Units,
+        y: Units,
+    },
+    CubicTo {
+        x1: Units,
+        y1: Units,
+        x2: Units,
+        y2: Units,
+        x: Units,
+        y: Units,
+    },
+    QuadTo {
+        x1: Units,
+        y1: Units,
+        x: Units,
+        y: Units,
+    },
     Close,
 }
 
@@ -193,11 +211,7 @@ fn rgb(color: Color) -> Result<Rgb, MathError> {
             Err(MathError::BadColor)
         }
     };
-    Ok([
-        channel(color.r)?,
-        channel(color.g)?,
-        channel(color.b)?,
-    ])
+    Ok([channel(color.r)?, channel(color.g)?, channel(color.b)?])
 }
 
 /// The name of the TTF file a KaTeX font is embedded as, e.g.
@@ -208,9 +222,12 @@ fn font_file(font: &str) -> String {
 
 /// Reads the KaTeX font `font` and the outline of its glyph `char_code`, as
 /// path elements in font units. Both are kept for later calls.
-fn outline(font: &str, char_code: u32) -> Result<(harfrust::Font, Rc<Vec<PathElement>>), MathError> {
-    if let Some(cached) = OUTLINES
-        .with(|cache| cache.borrow().get(&(font.to_string(), char_code)).cloned())
+fn outline(
+    font: &str,
+    char_code: u32,
+) -> Result<(harfrust::Font, Rc<Vec<PathElement>>), MathError> {
+    if let Some(cached) =
+        OUTLINES.with(|cache| cache.borrow().get(&(font.to_string(), char_code)).cloned())
     {
         if let Some(face) = FONTS.with(|cache| cache.borrow().get(font).cloned()) {
             return Ok((face, cached));
@@ -218,8 +235,8 @@ fn outline(font: &str, char_code: u32) -> Result<(harfrust::Font, Rc<Vec<PathEle
     }
     let bytes = ratex_katex_fonts::ttf_bytes(&font_file(font))
         .ok_or_else(|| MathError::MissingFont(font.to_string()))?;
-    let font_id = ratex_font::FontId::parse(font)
-        .ok_or_else(|| MathError::MissingFont(font.to_string()))?;
+    let font_id =
+        ratex_font::FontId::parse(font).ok_or_else(|| MathError::MissingFont(font.to_string()))?;
     let face = FONTS.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(found) = cache.get(font) {
@@ -433,29 +450,14 @@ mod tests {
     #[test]
     fn a_fraction_has_a_bar() {
         let formula = compose(" \\frac{1}{2}", true, SIZE, BLACK).unwrap();
-        assert!(
-            formula
-                .items
-                .iter()
-                .any(|i| matches!(i, Draw::Line { .. }))
-        );
+        assert!(formula.items.iter().any(|i| matches!(i, Draw::Line { .. })));
     }
 
     #[test]
     fn a_surd_has_a_path_and_a_vinculum() {
         let formula = compose(" \\sqrt{x}", false, SIZE, BLACK).unwrap();
-        assert!(
-            formula
-                .items
-                .iter()
-                .any(|i| matches!(i, Draw::Path { .. }))
-        );
-        assert!(
-            formula
-                .items
-                .iter()
-                .any(|i| matches!(i, Draw::Line { .. }))
-        );
+        assert!(formula.items.iter().any(|i| matches!(i, Draw::Path { .. })));
+        assert!(formula.items.iter().any(|i| matches!(i, Draw::Line { .. })));
     }
 
     #[test]
@@ -540,9 +542,10 @@ mod tests {
     #[test]
     fn a_glyph_outline_becomes_a_path() {
         let formula = compose("x", false, SIZE, BLACK).unwrap();
-        let Some(Draw::Path {
-            commands, fill, ..
-        }) = formula.items.iter().find(|i| matches!(i, Draw::Path { .. }))
+        let Some(Draw::Path { commands, fill, .. }) = formula
+            .items
+            .iter()
+            .find(|i| matches!(i, Draw::Path { .. }))
         else {
             panic!("no path in the formula")
         };

@@ -512,7 +512,12 @@ impl Content {
                     current = (x + *dx, y + *dy);
                     let _ = write!(out, "{} {} l ", pt(current.0), pt(height - current.1));
                 }
-                pmd_math::Path::QuadTo { x1, y1, x: ex, y: ey } => {
+                pmd_math::Path::QuadTo {
+                    x1,
+                    y1,
+                    x: ex,
+                    y: ey,
+                } => {
                     // A quadratic curve as a cubic: each control point of the
                     // cubic sits two thirds of the way from an end of the
                     // curve to the quadratic control point.
@@ -522,10 +527,7 @@ impl Content {
                         current.0 + (cx - current.0) * 2 / 3,
                         current.1 + (cy - current.1) * 2 / 3,
                     );
-                    let c2 = (
-                        end.0 + (cx - end.0) * 2 / 3,
-                        end.1 + (cy - end.1) * 2 / 3,
-                    );
+                    let c2 = (end.0 + (cx - end.0) * 2 / 3, end.1 + (cy - end.1) * 2 / 3);
                     let _ = write!(
                         out,
                         "{} {} {} {} {} {} c ",
@@ -1921,15 +1923,7 @@ impl Layout {
                         color,
                     } => {
                         tagger.enter(&mut content, None);
-                        content.path(
-                            *x,
-                            *y,
-                            commands,
-                            *fill,
-                            *stroke,
-                            *dashed,
-                            *color,
-                        );
+                        content.path(*x, *y, commands, *fill, *stroke, *dashed, *color);
                     }
                     Item::Text(run) => {
                         tagger.notes_at(run, &marked, &mut content);
