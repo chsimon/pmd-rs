@@ -891,7 +891,7 @@ mod tests {
             assert_eq!(parse_inlines(literal), vec![t(literal)], "{literal}");
         }
         assert_eq!(parse_inlines("$$x$"), vec![t("$"), math("x", false)]);
-        assert_eq!(parse_inlines("$}$2+2$"), vec![t("$}$"), math("2+2", false)]);
+        assert_eq!(parse_inlines("$}$2+2$"), vec![t("$}"), math("2+2", false)]);
     }
 
     #[test]
