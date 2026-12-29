@@ -899,7 +899,6 @@ impl<'a> Flow<'a> {
                     continue;
                 }
                 Inline::Code(_) => ("code", NO_ATTRS, &[]),
-                Inline::Math { .. } => unreachable!("math is added as text above"),
                 Inline::Emph(content) => ("em", NO_ATTRS, content),
                 Inline::Strong(content) => ("strong", NO_ATTRS, content),
                 Inline::Strike(content) => ("del", NO_ATTRS, content),
