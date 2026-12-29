@@ -72,10 +72,28 @@ pub enum Draw {
 /// One command of a [`Draw::Path`], in units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Path {
-    MoveTo { x: Units, y: Units },
-    LineTo { x: Units, y: Units },
-    CubicTo { x1: Units, y1: Units, x2: Units, y2: Units, x: Units, y: Units },
-    QuadTo { x1: Units, y1: Units, x: Units, y: Units },
+    MoveTo {
+        x: Units,
+        y: Units,
+    },
+    LineTo {
+        x: Units,
+        y: Units,
+    },
+    CubicTo {
+        x1: Units,
+        y1: Units,
+        x2: Units,
+        y2: Units,
+        x: Units,
+        y: Units,
+    },
+    QuadTo {
+        x1: Units,
+        y1: Units,
+        x: Units,
+        y: Units,
+    },
     Close,
 }
 
@@ -175,11 +193,7 @@ fn rgb(color: Color) -> Result<Rgb, MathError> {
             Err(MathError::BadColor)
         }
     };
-    Ok([
-        channel(color.r)?,
-        channel(color.g)?,
-        channel(color.b)?,
-    ])
+    Ok([channel(color.r)?, channel(color.g)?, channel(color.b)?])
 }
 
 /// The name of the TTF file a KaTeX font is embedded as, e.g.
@@ -191,7 +205,14 @@ fn font_file(font: &str) -> String {
 /// Converts one of RaTeX's display items into a [`Draw`].
 fn draw(item: &DisplayItem, size: Units) -> Result<Draw, MathError> {
     match item {
-        DisplayItem::GlyphPath { x, y, scale, font, char_code, color } => {
+        DisplayItem::GlyphPath {
+            x,
+            y,
+            scale,
+            font,
+            char_code,
+            color,
+        } => {
             if !scale.is_finite() {
                 return Err(MathError::NonFinite);
             }
@@ -207,7 +228,14 @@ fn draw(item: &DisplayItem, size: Units) -> Result<Draw, MathError> {
                 color: rgb(*color)?,
             })
         }
-        DisplayItem::Line { x, y, width, thickness, color, dashed } => Ok(Draw::Line {
+        DisplayItem::Line {
+            x,
+            y,
+            width,
+            thickness,
+            color,
+            dashed,
+        } => Ok(Draw::Line {
             x: em(*x, size)?,
             y: em(*y, size)?,
             width: em(*width, size)?,
@@ -215,14 +243,26 @@ fn draw(item: &DisplayItem, size: Units) -> Result<Draw, MathError> {
             dashed: *dashed,
             color: rgb(*color)?,
         }),
-        DisplayItem::Rect { x, y, width, height, color } => Ok(Draw::Rect {
+        DisplayItem::Rect {
+            x,
+            y,
+            width,
+            height,
+            color,
+        } => Ok(Draw::Rect {
             x: em(*x, size)?,
             y: em(*y, size)?,
             width: em(*width, size)?,
             height: em(*height, size)?,
             color: rgb(*color)?,
         }),
-        DisplayItem::Path { x, y, commands, fill, color } => Ok(Draw::Path {
+        DisplayItem::Path {
+            x,
+            y,
+            commands,
+            fill,
+            color,
+        } => Ok(Draw::Path {
             x: em(*x, size)?,
             y: em(*y, size)?,
             commands: path_commands(commands, size)?,
@@ -248,7 +288,14 @@ fn path_command(command: &PathCommand, size: Units) -> Result<Path, MathError> {
             x: em(*x, size)?,
             y: em(*y, size)?,
         }),
-        PathCommand::CubicTo { x1, y1, x2, y2, x, y } => Ok(Path::CubicTo {
+        PathCommand::CubicTo {
+            x1,
+            y1,
+            x2,
+            y2,
+            x,
+            y,
+        } => Ok(Path::CubicTo {
             x1: em(*x1, size)?,
             y1: em(*y1, size)?,
             x2: em(*x2, size)?,
@@ -280,27 +327,29 @@ mod tests {
         assert!(formula.above > 0);
         assert!(formula.below >= 0);
         assert!(
-            formula.items.iter().any(|i| matches!(i, Draw::Glyph { .. }))
+            formula
+                .items
+                .iter()
+                .any(|i| matches!(i, Draw::Glyph { .. }))
         );
     }
 
     #[test]
     fn a_fraction_has_a_bar() {
         let formula = compose("\\frac{1}{2}", true, SIZE, BLACK).unwrap();
-        assert!(
-            formula.items.iter().any(|i| matches!(i, Draw::Line { .. }))
-        );
+        assert!(formula.items.iter().any(|i| matches!(i, Draw::Line { .. })));
     }
 
     #[test]
     fn a_surd_has_a_glyph_and_a_vinculum() {
         let formula = compose("\\sqrt{x}", false, SIZE, BLACK).unwrap();
         assert!(
-            formula.items.iter().any(|i| matches!(i, Draw::Glyph { .. }))
+            formula
+                .items
+                .iter()
+                .any(|i| matches!(i, Draw::Glyph { .. }))
         );
-        assert!(
-            formula.items.iter().any(|i| matches!(i, Draw::Line { .. }))
-        );
+        assert!(formula.items.iter().any(|i| matches!(i, Draw::Line { .. })));
     }
 
     #[test]
@@ -314,9 +363,7 @@ mod tests {
         let formula = compose("A+\\alpha", true, SIZE, BLACK).unwrap();
         for item in &formula.items {
             if let Draw::Glyph { font, .. } = item {
-                assert!(
-                    ratex_katex_fonts::ttf_bytes(&font_file(font)).is_some()
-                );
+                assert!(ratex_katex_fonts::ttf_bytes(&font_file(font)).is_some());
             }
         }
     }
