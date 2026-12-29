@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, PathElement};
-use pmd_style::{Rgb, Units, div_round};
+use pmd_style::{Rgb, Units};
 use ratex_layout::{LayoutOptions, layout, to_display_list, validate_layout};
 use ratex_parser::parse;
 use ratex_types::{Color, DisplayItem, MathStyle, PathCommand};
@@ -157,7 +157,7 @@ pub fn compose(tex: &str, display: bool, size: Units, color: Rgb) -> Result<Form
 /// Converts `value` em (a fraction of the font size `size`) to units.
 /// Refuses values that are not finite or too large to represent.
 fn em(value: f64, size: Units) -> Result<Units, MathError> {
-    scaled(value, f64::from(size))
+    scaled(value, size as f64)
 }
 
 /// Multiplies `value` by `factor`, refusing results that are not finite or
@@ -225,7 +225,7 @@ fn outline(font: &str, char_code: u32) -> Result<(harfrust::Font, Rc<Vec<PathEle
         if let Some(found) = cache.get(font) {
             return Some(found.clone());
         }
-        let parsed = harfrust::Font::new(bytes, 0);
+        let parsed = harfrust::Font::new(bytes.into_owned(), 0);
         if let Some(parsed) = &parsed {
             cache.insert(font.to_string(), parsed.clone());
         }
@@ -268,7 +268,7 @@ fn draw(item: &DisplayItem, size: Units) -> Result<Draw, MathError> {
             }
             let (face, elements) = outline(font, *char_code)?;
             let upem = f64::from(face.units_per_em().max(1));
-            let factor = scale * f64::from(size) / upem;
+            let factor = scale * size as f64 / upem;
             let mut commands = Vec::with_capacity(elements.len());
             for element in elements.iter() {
                 commands.push(path_element(element, factor)?);
