@@ -165,7 +165,9 @@ dependencies = [
 name = "pmd-math"
 version = "0.1.0"
 dependencies = [
+ "harfrust",
  "pmd-style",
+ "ratex-font",
  "ratex-katex-fonts",
  "ratex-layout",
  "ratex-parser",
